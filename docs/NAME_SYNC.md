@@ -56,6 +56,30 @@ outage and require an interactive administrator. A verified manual custom name
 is also accepted, so the chosen label does not immediately generate another HA
 name suggestion. Rejected/unconfirmed writes create no acceptance.
 
+## Refresh the review lists
+
+Use **Refresh names and results** in the review section to reload suggestions,
+accepted names and recent name-change results. The labelled button remains
+visible in the bundled panel and on narrow screens. Counts and the time of the
+last successful read distinguish the current snapshot from a pending or failed
+refresh. A failed read retains the previous list and offers an explicit retry.
+
+Automatic refresh follows client name/MAC and local review revisions. A focused
+button or selected device no longer blocks it. Editing a field or keeping a
+confirmation open defers replacement of the list and shows a notice; leaving the
+field allows refresh without waiting for another HA event. Manual refresh closes
+an outstanding confirmation so it cannot approve an obsolete preview. Valid
+edited names and selections remain, while changed identities are deselected.
+Completed batch outcomes and open accepted-name/history sections remain visible.
+Refresh is disabled while a batch or individual decision is running, and local
+decisions cannot race an in-flight list read.
+
+This operation only reads the existing HA management snapshot. It does not
+contact Google, repeat a rename, accept any name, run a test or enable automatic
+naming. Changes made externally in Google Home appear after the integration's
+next normal Google poll. The list and feedback changes use existing services
+and can be deployed as frontend assets without restarting HA.
+
 ## Rename later from the HA device page
 
 Open the **Google WiFi client device** in **Settings → Devices & services → Devices**,

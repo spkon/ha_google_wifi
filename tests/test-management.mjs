@@ -695,3 +695,75 @@ test('protected-name consent is localized and cancellation never sends a request
  const {root,card,hass,calls}=batchEnvironment();await settle();card._data.name_candidates[0].manual_review_required=true;card._data.name_candidates[0].name_kind='personalized';card.hass={...hass,language:'pt'};
  selectName(root,0);click(root,'Renomear selecionados');assert.match(root.textContent,/nomes protegidos/);assert.equal(click(root,'Confirmar pedido').disabled,true);click(root,'Cancelar');assert.equal(calls.filter(c=>c.service==='rename_client').length,0);
 });
+
+test('names refresh stays visible in embedded management and reconciles accepted names, drafts and selections',async()=>{
+ const {root,card,hass,calls,records,accepted}=editableEnvironment(3);await settle();
+ card.setConfig({hide_network_selector:true});await settle();
+ const section=root.querySelector('.candidates').closest('section');
+ assert.ok([...section.querySelectorAll('button')].some(b=>b.textContent==='Refresh names and results'));
+ editName(root,'My edited label',1);selectName(root,1);selectName(root,2);
+ const [first,,third]=records.get('entry:one');accepted.set('entry:one:'+first.station_id,first.google_name);third.google_name=third.proposed_name;hass.states[third.entity_id].attributes.google_name=third.google_name;
+ card._accepted.open=true;card.scrollTop=720;click(root,'Refresh names and results');await settle();
+ assert.equal(root.querySelectorAll('.candidates .candidate').length,1);
+ assert.equal(root.querySelector('input[data-name-draft]').value,'My edited label');
+ assert.equal(root.querySelector('input[data-name-select]').checked,true);
+ assert.equal(card._selectedNames.size,1);assert.equal(card._accepted.open,true);assert.equal(card.scrollTop,720);
+ assert.equal(card._accepted.querySelectorAll('.candidate').length,1);assert.match(card._accepted.textContent,/Unnamed device/);
+ assert.match(root.querySelector('.names-refresh-status').textContent,/1 to review · 1 accepted/);
+ assert.match(root.querySelector('.names-refresh-status').textContent,/Updated from Home Assistant at/);
+ assert.equal(calls.every(c=>c.service==='get_management'),true);assert.equal(card._data.rename.enabled,false);
+});
+
+test('a focused button or a retained selection cannot indefinitely hide later name decisions',async()=>{
+ const {root,card,hass,calls,records,accepted}=editableEnvironment(2);await settle();
+ selectName(root,1);const focused=root.querySelector('button[data-write="name"]');focused.focus();
+ const row=records.get('entry:one')[0];accepted.set('entry:one:'+row.station_id,row.google_name);
+ hass.states['sensor.entry_one'].attributes.name_sync={review_revision:1};card.hass={...hass};await settle();
+ assert.equal(calls.filter(c=>c.service==='get_management').length,2);
+ assert.equal(root.querySelectorAll('.candidates .candidate').length,1);assert.equal(card._accepted.querySelectorAll('.candidate').length,1);
+ assert.equal(root.querySelector('input[data-name-select]').checked,true);assert.equal(card._data.rename.enabled,false);
+});
+
+test('editing defers a changed name list visibly and leaving the field refreshes without another HA event',async()=>{
+ const {root,card,hass,calls,records,accepted}=editableEnvironment(2);await settle();
+ const input=editName(root,'My draft',1);input.focus();const row=records.get('entry:one')[0];accepted.set('entry:one:'+row.station_id,row.google_name);
+ hass.states['sensor.entry_one'].attributes.name_sync={review_revision:1};card.hass={...hass};await settle();
+ assert.equal(calls.length,1);assert.equal(root.activeElement,input);assert.equal(input.value,'My draft');
+ assert.match(root.querySelector('.names-refresh-status').textContent,/Name changes are available/);
+ input.blur();await settle();assert.equal(calls.length,2);
+ assert.equal(root.querySelectorAll('.candidates .candidate').length,1);assert.equal(root.querySelector('input[data-name-draft]').value,'My draft');
+ assert.doesNotMatch(root.querySelector('.names-refresh-status').textContent,/Name changes are available/);
+});
+
+test('refresh cannot race a local decision and a failed refresh retains the last names with a retry',async()=>{
+ let read,fail=false,resolveRead;
+ const env=keepEnvironment({count:2});await settle();const {root,card,calls,hass}=env;
+ const original=hass.callWS;hass.callWS=request=>{if(request.service==='get_management'&&read)return new Promise(resolve=>{resolveRead=()=>resolve({response:env.response('entry:one')});});if(request.service==='get_management'&&fail)throw Error('Read failed');return original(request);};
+ read=true;click(root,'Refresh names and results');assert.match(root.querySelector('.names-refresh-status').textContent,/Refreshing device names/);
+ assert.equal(click(root,'Keep current Google name').disabled,true);
+ assert.equal(root.querySelector('button[data-refresh-names]').disabled,true);
+ const before=calls.length;await card._nameRequest('set_name_review',{entity_id:'sensor.entry_one_client0'});assert.equal(calls.length,before);
+ resolveRead();await settle();read=false;fail=true;click(root,'Refresh names and results');await settle();
+ assert.equal(root.querySelectorAll('.candidates .candidate').length,2);assert.match(root.querySelector('.names-refresh-status').textContent,/Could not refresh device names/);
+ assert.equal(root.querySelector('button[data-refresh-names]').disabled,false);
+ fail=false;env.accepted.add('entry:one:client0');click(root,'Refresh names and results');await settle();
+ assert.equal(root.querySelectorAll('.candidates .candidate').length,1);assert.doesNotMatch(root.querySelector('.names-refresh-status').textContent,/Could not refresh/);
+ assert.equal(calls.some(c=>c.service!=='get_management'),false);
+});
+
+test('completed keep and rename batches update the visible lists and keep results through refresh',async()=>{
+ const env=keepEnvironment({count:2});await settle();selectAllReviews(env.root);click(env.root,'Keep current Google names for selected');click(env.root,'Confirm request');await finishKeep(env.card);
+ assert.equal(env.root.querySelectorAll('.candidates .candidate').length,0);assert.equal(env.card._accepted.querySelectorAll('.candidate').length,2);
+ click(env.root,'Refresh names and results');await settle();assert.match(env.root.textContent,/Kept 2 current Google names locally/);
+ const renamed=editableEnvironment(2);await settle();click(renamed.root,'Rename all eligible');click(renamed.root,'Confirm request');await finishKeep(renamed.card);
+ assert.equal(renamed.root.querySelectorAll('.candidates .candidate').length,0);assert.match(renamed.root.querySelector('.names-refresh-status').textContent,/0 to review/);
+ assert.equal(renamed.calls.filter(c=>c.service==='rename_client').length,2);assert.equal(renamed.card._data.rename.enabled,false);
+});
+
+test('name refresh labels follow HA language and never start Google actions',async()=>{
+ const {root,card,hass,calls}=editableEnvironment();await settle();card.hass={...hass,language:'pt'};
+ click(root,'Atualizar nomes e resultados');await settle();
+ assert.match(root.querySelector('.names-refresh-status').textContent,/1 por rever · 0 aceites/);
+ assert.match(root.querySelector('.names-refresh-status').textContent,/Atualizado a partir do Home Assistant/);
+ assert.equal(calls.every(c=>c.service==='get_management'),true);
+});

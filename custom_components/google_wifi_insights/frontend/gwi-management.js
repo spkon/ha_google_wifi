@@ -127,8 +127,27 @@ section{padding:14px}
 }
 `;
 
+Object.assign(WORDS.en,{
+ refreshDeviceNames:'Refresh names and results',
+ namesRefreshHint:'Reload suggestions, accepted names and recent results from Home Assistant. This does not rename devices or enable automatic naming. External Google name changes appear after the integration next polls Google.',
+ namesSnapshot:'{review} to review · {accepted} accepted · {pending} awaiting verification',
+ namesUpdated:'Updated from Home Assistant at {time}.',
+ namesRefreshing:'Refreshing device names…',
+ namesRefreshPending:'Name changes are available. Finish editing to update automatically, or refresh now to review them.',
+ namesRefreshFailed:'Could not refresh device names. The previous list is still shown; try refreshing again.',
+});
+Object.assign(WORDS.pt,{
+ refreshDeviceNames:'Atualizar nomes e resultados',
+ namesRefreshHint:'Recarrega sugestões, nomes aceites e resultados recentes do Home Assistant. Não renomeia dispositivos nem ativa a renomeação automática. As alterações externas na Google aparecem após a próxima consulta da integração.',
+ namesSnapshot:'{review} por rever · {accepted} aceites · {pending} a aguardar verificação',
+ namesUpdated:'Atualizado a partir do Home Assistant às {time}.',
+ namesRefreshing:'A atualizar os nomes dos dispositivos…',
+ namesRefreshPending:'Existem alterações nos nomes. Termina a edição para atualizar automaticamente ou atualiza agora para as rever.',
+ namesRefreshFailed:'Não foi possível atualizar os nomes. A lista anterior continua visível; tenta atualizar novamente.',
+});
+
 export class GwiManagement extends HTMLElement {
- constructor(){super();this.attachShadow({mode:'open'});this._generation=0;this._drafts=new Map();this._nameDrafts=new Map();this._selectedNames=new Map();}
+ constructor(){super();this.attachShadow({mode:'open'});this._generation=0;this._drafts=new Map();this._nameDrafts=new Map();this._selectedNames=new Map();this.shadowRoot.addEventListener('focusout',()=>{Promise.resolve().then(()=>{if(this._connected&&!this._loading&&!this._busy)this._update();});});}
  setConfig(value){if(value?.locations_path!=null&&!isLocalHaPath(value.locations_path))throw Error('locations_path must be a local HA path');this._config=value||{};if(this._connected&&this._hass)this._update();}
  connectedCallback(){this._connected=true;this._inventory=null;if(this._hass)this._update();}
  disconnectedCallback(){this._connected=false;this._generation++;this._loading=false;this._attempted=false;if(this._batch)this._batch.stopRequested=true;}
@@ -157,7 +176,7 @@ export class GwiManagement extends HTMLElement {
   }
   if(network.unavailable)this._say('unavailable');
   if(!this._data&&!this._loading&&!this._attempted)this._load();
-  else if(this._data&&!this._loading&&!this._busy&&!network.unavailable&&this._inventory!==this._nameInventory()&&!this.shadowRoot.activeElement&&!this._selectedNames.size&&!this._confirmation&&!this._nameConfirmHost?.children.length)this._load(true);
+  else if(this._data&&!this._loading&&!this._busy&&this._inventory!==this._nameInventory()&&!this.shadowRoot.activeElement?.matches('input:not([type="checkbox"]),select,textarea,[contenteditable="true"]')&&!this._confirmation&&!this._nameConfirmHost?.children.length)this._load(true);
   this._updateFeedback();this._updateDisabled();
  }
  _network(){return this._networks?.find(n=>n.scope===this._scope);}
@@ -178,17 +197,17 @@ export class GwiManagement extends HTMLElement {
  _t(key){return WORDS[this._language||'en'][key]||key;}
  _tf(key,values){return this._t(key).replace(/\{(\w+)\}/g,(_,name)=>String(values[name]));}
  _say(key,context=null,result=null){this._message=key;this._messageContext=context;this._messageResult=result;this._status.textContent=key?(context?this._t(context.action)+' · '+context.target+': ':'')+this._t(key)+(result&&result.state!=='verified'?' '+this._nameFailure(result):''):'';if(key==='empty'){const link=node('a',this._language==='pt'?'Localizações e passos de ligação':'Locations and connection steps');link.href=this._config?.locations_path||'/config/integrations/integration/google_wifi_insights';this._status.append(document.createTextNode(' '),link);}}
- _changeScope(scope){if(this._batch)this._batch.stopRequested=true;this._batch=null;this._selectedNames.clear();this._automaticSettings=this._history=this._accepted=null;this._scope=scope;this._generation++;this._data=null;this._loading=false;this._attempted=false;this._confirmation=null;this._content.replaceChildren();this._say(null);}
+ _changeScope(scope){if(this._batch)this._batch.stopRequested=true;this._batch=null;this._selectedNames.clear();this._automaticSettings=this._history=this._accepted=null;this._namesLoadedAt=null;this._namesRefreshError=false;this._scope=scope;this._generation++;this._data=null;this._loading=false;this._attempted=false;this._confirmation=null;this._content.replaceChildren();this._say(null);}
  async _call(service,data){const result=await this._hass.callWS({type:'call_service',domain:'google_wifi_insights',service,service_data:data,return_response:true});return result.response;}
  async _load(background=false){
-  const network=this._network();if(!this._admin||!network||this._busy)return;
+  const network=this._network();if(!this._admin||!network||this._busy||this._loading)return;
   this._inventory=this._nameInventory();
-  const request=++this._generation,scope=this._scope,previousMessage=this._message,previousContext=this._messageContext,previousResult=this._messageResult;this._attempted=true;this._loading=true;if(!background)this._say('loading');this._refresh.disabled=true;
+  const request=++this._generation,scope=this._scope,previousMessage=this._message,previousContext=this._messageContext,previousResult=this._messageResult;this._attempted=true;this._loading=true;this._namesRefreshError=false;this._confirmation=null;this._confirmHost?.replaceChildren();this._nameConfirmHost?.replaceChildren();if(!background)this._say('loading');this._updateDisabled();
   try{const data=await this._call('get_management',{entity_id:network.entityId});
    if(request!==this._generation||!this._connected)return;
    if(data?.scope!==scope||!Array.isArray(data.points)||!Array.isArray(data.areas)||!Array.isArray(data.name_candidates))throw Error('Invalid management response');
-   this._data=data;this._confirmation=null;this._say(this._network()?.unavailable?'unavailable':background?previousMessage:null,background?previousContext:null,background?previousResult:null);this._renderContent();
-  }catch{if(request===this._generation)this._say('failed');}
+   this._data=data;this._namesLoadedAt=Date.now();this._confirmation=null;this._say(this._network()?.unavailable?'unavailable':background?previousMessage:null,background?previousContext:null,background?previousResult:null);this._renderContent();
+  }catch{if(request===this._generation){this._namesRefreshError=true;this._say('failed');}}
   finally{if(request===this._generation){this._loading=false;this._updateDisabled();}}
  }
  _section(title,hint){const section=node('section');section.append(node('h2',this._t(title)),node('p',this._t(hint)));this._content.append(section);return section;}
@@ -218,6 +237,8 @@ export class GwiManagement extends HTMLElement {
    const save=button(this._t('saveFollowing'),()=>this._saveClientAreas());save.dataset.write='client-areas';save.dataset.entity=this._data.entity_id||'';save.className='primary';following.append(save);
   }else{const notice=node('p',this._t('areaFollowingUpgrade'));notice.className='notice';following.append(notice);}
   const names=this._section('names','nameHint');
+  const refreshControls=node('div');refreshControls.className='buttons';this._namesRefresh=button(this._t('refreshDeviceNames'),()=>this._load());this._namesRefresh.dataset.refreshNames='';refreshControls.append(this._namesRefresh);names.append(refreshControls,node('p',this._t('namesRefreshHint')));
+  this._namesRefreshStatus=node('p');this._namesRefreshStatus.className='names-refresh-status';this._namesRefreshStatus.setAttribute('role','status');this._namesRefreshStatus.setAttribute('aria-live','polite');this._namesRefreshStatus.setAttribute('aria-atomic','true');names.append(this._namesRefreshStatus);
   if(this._data.rename?.editable_names)names.append(node('p',this._t('editableHint')),node('p',this._t('deviceNameHint')));
   this._nameConfirmHost=node('div');names.append(this._nameConfirmHost);
   if(this._data.rename?.writable){
@@ -305,12 +326,20 @@ export class GwiManagement extends HTMLElement {
    const localAreaSetting=['client-areas','name-concurrency','name-review'].includes(b.dataset.write);
    const googleName=this._hass?.states[b.dataset.entity]?.attributes?.google_name;
    const changed=b.dataset.expectedName!==undefined&&googleName!==b.dataset.expectedName&&!(b.dataset.write==='name-review'&&googleName===undefined);
-   b.disabled=Boolean((disabled&&!mayDisableNames&&!localAreaSetting)||this._busy||!this._admin||!b.dataset.entity||pending||changed);
+   b.disabled=Boolean((disabled&&!mayDisableNames&&!localAreaSetting)||this._busy||this._loading||!this._admin||!b.dataset.entity||pending||changed);
   }
   for(const select of this._content.querySelectorAll('select'))select.disabled=Boolean(disabled);
   for(const input of [this._areaFollowToggle,this._areaMatchedToggle,this._concurrencyInput])if(input)input.disabled=Boolean(this._busy||this._loading||!this._admin);
   for(const input of this._content.querySelectorAll('input[data-name-draft]'))input.disabled=Boolean(disabled);
-  this._updateNameSelection();
+  this._updateNameSelection();this._updateNamesRefresh();
+ }
+ _updateNamesRefresh(){
+  if(!this._namesRefreshStatus||!this._data)return;
+  this._namesRefresh.disabled=Boolean(this._busy||this._loading||!this._admin||!this._network());
+  const counts=this._tf('namesSnapshot',{review:this._data.name_candidates.length,accepted:this._data.accepted_names?.length||0,pending:(this._data.rename?.history||[]).filter(r=>r.state==='unconfirmed').length});
+  const state=this._loading?this._t('namesRefreshing'):this._namesRefreshError?this._t('namesRefreshFailed'):!this._busy&&this._inventory!==this._nameInventory()?this._t('namesRefreshPending'):'';
+  const updated=this._namesLoadedAt?this._tf('namesUpdated',{time:new Date(this._namesLoadedAt).toLocaleTimeString(this._language,{timeZone:this._hass?.config?.time_zone})}):'';
+  this._namesRefreshStatus.textContent=[counts,state,updated].filter(Boolean).join(' · ');
  }
  _nameBase(c){return JSON.stringify([c.station_id,c.entity_id,c.google_name,c.mac_address,c.proposed_name,!!c.manual_review_required]);}
  _nameDraftKey(c){return this._scope+':'+c.station_id;}
@@ -376,7 +405,7 @@ export class GwiManagement extends HTMLElement {
   this._confirmName(all?'renameAll':'renameSelected',preview.length===1?(this._language==='pt'?'1 dispositivo':'1 device'):this._tf('batchDevices',{count:preview.length}),approved=>this._runNameBatch(preview,scope,generation,approved),preview);
  }
  _confirmName(label,target,run,preview=[],requiresManual=false){
-  if(this._busy||!this._admin||this._network()?.unavailable&&!['keepName','reviewName','keepSelected'].includes(label))return;
+  if(this._busy||this._loading||!this._admin||this._network()?.unavailable&&!['keepName','reviewName','keepSelected'].includes(label))return;
   const keeping=label==='keepSelected';
   this._nameConfirmHost.replaceChildren();const box=node('div');box.className='confirmation';box.append(node('strong',this._t(label)+' · '+(target===this._data.name?'':target+' · ')+this._data.name),node('p',this._t(keeping?'keepBatchHint':label==='keepName'?'keepConfirm':label==='reviewName'?'reviewConfirm':label==='undoName'?'nameUndoConfirm':['enableNames','resumeNames'].includes(label)?'autoNameConfirm':'nameConfirm')));
   if(preview.length){if(!keeping)box.append(node('p',this._tf('batchHint',{limit:this._nameConcurrency()})));const list=node('ul');list.style.cssText='max-height:220px;overflow:auto;padding-inline-start:24px';for(const c of preview)list.append(node('li',(keeping?c.google_name:c.google_name+' → '+this._nameTarget(c))+' · '+c.mac_address));box.append(list);}
@@ -404,7 +433,7 @@ export class GwiManagement extends HTMLElement {
   const keeping=mode==='keep',target=c=>keeping?c.google_name:this._nameTarget(c);
   const sameView=()=>this._connected&&this._scope===scope&&this._generation===generation&&this._admin;
   const current=()=>sameView()&&Boolean(this._network())&&(keeping||!this._network().unavailable);
-  if(this._busy||!current()||keeping&&this._data?.rename?.review_acceptance!==true||!keeping&&preview.some(c=>c.manual_review_required)&&!overrideApproved)return;
+  if(this._busy||this._loading||!current()||keeping&&this._data?.rename?.review_acceptance!==true||!keeping&&preview.some(c=>c.manual_review_required)&&!overrideApproved)return;
   const batch={scope,mode,total:preview.length,results:[],active:new Map(),limit:this._nameConcurrency(),running:true,stopRequested:false,stopped:false};this._batch=batch;this._busy=true;this._say(null);this._updateDisabled();
   const run=async(candidate,index)=>{
    batch.active.set(candidate.entity_id,target(candidate));this._renderBatchProgress();
@@ -439,10 +468,10 @@ export class GwiManagement extends HTMLElement {
     // view once after the group drains instead of merging stale snapshots.
     if(sameView()){
      try{
-      const data=await this._call('get_management',{entity_id:this._network().entityId});
+      const inventory=this._nameInventory(),data=await this._call('get_management',{entity_id:this._network().entityId});
       if(!sameView())break;
       if(data?.scope!==scope||!Array.isArray(data.name_candidates)||!Array.isArray(data.points)||!Array.isArray(data.areas))throw Error('Wrong management response');
-      this._data=data;
+      this._data=data;this._inventory=inventory;this._namesLoadedAt=Date.now();this._namesRefreshError=false;
      }catch{batch.refreshFailed=true;batch.stopped=true;batch.stopRequested=true;}
     }
    }
@@ -452,13 +481,13 @@ export class GwiManagement extends HTMLElement {
   }
  }
  async _nameRequest(service,payload,preview=null){
-  if(this._busy||!this._admin||this._network()?.unavailable&&!(service==='set_name_sync'&&!payload.enabled)&&service!=='set_name_review')return;
+  if(this._busy||this._loading||!this._admin||this._network()?.unavailable&&!(service==='set_name_sync'&&!payload.enabled)&&service!=='set_name_review')return;
   const generation=this._generation,scope=this._scope;this._busy=true;this._say('sending');this._updateDisabled();
   try{const data=await this._call(service,payload);if(generation!==this._generation||!this._connected)return;if(data?.scope!==scope)throw Error('Wrong network');
    const record=data.name_result,state=record?.state;
    if(service==='set_name_review'){const accepted=data.accepted_names?.some(c=>c.station_id===preview?.station_id&&c.mac_address===payload.expected_mac&&c.google_name===payload.expected_google_name);if(record?.station_id!==preview?.station_id||record?.mac_address!==payload.expected_mac||record?.google_name!==payload.expected_google_name||state!==(payload.accepted?'accepted':'review')||accepted!==payload.accepted)throw Error('Review decision was not confirmed');}
    if(service==='rename_client'&&payload.new_name!==undefined&&record?.state==='verified'&&(record?.new_name!==payload.new_name||record?.mac_address!==payload.expected_mac))throw Error('Custom name was not verified');
-   this._data=data;this._inventory=this._nameInventory();if(state==='verified')this._nameDrafts.delete(scope+':'+record.station_id);this._say(service==='set_name_review'?(payload.accepted?'reviewAccepted':'reviewRestored'):service==='set_name_sync'?(payload.enabled?'namesEnabled':'namesDisabled'):state==='verified'?'nameSaved':state==='rejected'?'nameRejected':'nameUnconfirmed',null,['rejected','unconfirmed','cancelled'].includes(state)?record:null);this._renderContent();}
+   this._data=data;this._inventory=this._nameInventory();this._namesLoadedAt=Date.now();this._namesRefreshError=false;if(state==='verified')this._nameDrafts.delete(scope+':'+record.station_id);this._say(service==='set_name_review'?(payload.accepted?'reviewAccepted':'reviewRestored'):service==='set_name_sync'?(payload.enabled?'namesEnabled':'namesDisabled'):state==='verified'?'nameSaved':state==='rejected'?'nameRejected':'nameUnconfirmed',null,['rejected','unconfirmed','cancelled'].includes(state)?record:null);this._renderContent();}
   catch(error){if(generation===this._generation)this._say('actionFailed',null,{state:'unconfirmed',failure:this._nameRequestFailure(error)});}
   finally{this._busy=false;this._updateDisabled();}
  }

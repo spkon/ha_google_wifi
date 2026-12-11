@@ -143,9 +143,14 @@ per network in Management; the default is three. Each request retains individual
 identity checks and read-back verification. Keep Management open
 while the batch runs; use **Stop pending requests** to stop the remaining queue.
 Already active requests may still finish. A failure stops subsequent groups.
-The list refreshes from cached HA discovery when device names/MAC matches change
-and the view is idle. A selection, focused control or open confirmation defers
-that refresh, preserving the review in progress.
+The list refreshes from cached HA discovery when device names/MAC matches or
+accepted-name decisions change. Editing a field or an open confirmation defers
+automatic refresh; a focused button or a selection does not block it. Valid
+drafts and selections survive a refresh, while changed identities are deselected.
+Use **Refresh names and results** beside the suggestions to reload suggestions,
+accepted names and recent results. The section shows counts, the last successful
+read and any pending refresh or error. This reads HA's current snapshot; changes
+made externally in Google Home appear after the integration next polls Google.
 
 The request schema was established by static inspection of Google's Android
 client. This release has no new live Google-account trial: provider acceptance

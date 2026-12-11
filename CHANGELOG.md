@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — Reliable device-name review refresh
+
+- Add **Refresh names and results** beside device-name suggestions, with review,
+  accepted and verification counts, the last successful read time, loading,
+  deferred-update and actionable failure feedback in English and Portuguese.
+- Stop focused buttons and retained selections from indefinitely blocking name
+  list updates. Defer replacement while editing or confirming, refresh after
+  leaving a field, and preserve valid drafts, selections, disclosures and results.
+- Prevent local decisions from racing a management read. Close obsolete
+  confirmations on refresh, retain the previous list if a read fails, and never
+  repeat a Google write or change automatic-naming opt-ins as part of refresh.
+- Add DOM regressions covering external/native decisions, renamed clients,
+  accepted names, batches, editing, read failures, race prevention and language.
+
+These frontend changes use the existing management service and require no HA
+restart. Refresh reads HA's cached snapshot; external Google Home changes appear
+after the integration's next normal Google poll.
+
 ## 0.16.3 — Startup lifecycle fixes and deferred diagnostics (beta)
 
 - Validate core Google networks, point status and client associations at startup,
