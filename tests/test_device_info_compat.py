@@ -40,6 +40,8 @@ async def test_device_metadata_and_current_name_without_mapping_access(
     monkeypatch.setattr(entity_module, "DeviceInfo", info_type)
 
     wifi = entity_module.WifiEntity(coordinator, entry, "home", kind, item_id, item, key)
+    # This object is inspected directly; a platform normally attaches its HA context.
+    wifi.hass = real_hass
     info = wifi.device_info if isinstance(wifi.device_info, dict) else vars(wifi.device_info)
     scope = f"{entry.entry_id}:home"
     identifier = scope if kind == "network" else f"{scope}:{kind}:{item_id}"
