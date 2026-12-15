@@ -1,8 +1,8 @@
-import './google-wifi-dashboard-ui.js?v=0.16.3';
-import './google-wifi-insights-map.js?v=0.16.3';
-import './gwi-management.js?v=0.16.3';
-import './gwi-locations.js?v=0.16.3';
-import {languageOf,overviewPath,mapModel} from './gwi-map-model.js?v=0.16.3';
+import './google-wifi-dashboard-ui.js?v=0.16.4';
+import './google-wifi-insights-map.js?v=0.16.4';
+import './gwi-management.js?v=0.16.4';
+import './gwi-locations.js?v=0.16.4';
+import {languageOf,overviewPath,mapModel} from './gwi-map-model.js?v=0.16.4';
 
 class GoogleWifiInsightsPanel extends HTMLElement {
   constructor() {

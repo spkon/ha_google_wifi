@@ -61,7 +61,8 @@ class WifiEntity(CoordinatorEntity):
             if kind == "network"
             else f"{network_identifier}:{kind}:{item_id}"
         )
-        self._attr_device_info = DeviceInfo(
+        self._device_name = item["name"]
+        device_info = dict(
             identifiers={(DOMAIN, identifier)},
             name=item["name"],
             manufacturer="Google" if kind != "client" else None,
@@ -80,11 +81,12 @@ class WifiEntity(CoordinatorEntity):
                 manufacturer="Google",
                 model="Google WiFi network",
             )
-            self._attr_device_info["via_device_id"] = parent.id
+            device_info["via_device_id"] = parent.id
         if kind == "point" and item.get("firmware"):
-            self._attr_device_info["sw_version"] = item["firmware"]
+            device_info["sw_version"] = item["firmware"]
         if kind == "client" and item.get("ha_device_id"):
-            self._attr_device_info["configuration_url"] = f"homeassistant://config/devices/device/{item['ha_device_id']}"
+            device_info["configuration_url"] = f"homeassistant://config/devices/device/{item['ha_device_id']}"
+        self._attr_device_info = DeviceInfo(**device_info)
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -120,7 +122,7 @@ class WifiEntity(CoordinatorEntity):
                     "network_location": self.coordinator.management.locations.get(self.network_id),
                     "network_location_id": (self.item.get("location") or {}).get("id")}
                    if self.kind == "network" and self.key == "diagnosis" else {}),
-                "device_name": self.item.get("name", self._attr_device_info["name"])}
+                "device_name": self.item.get("name", self._device_name)}
 
     @property
     def available(self):

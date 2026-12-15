@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — Reliable device-name review refresh
+## 0.16.4 — Home Assistant startup compatibility and name-review refresh (beta)
+
+- Construct device metadata through the supported DeviceInfo constructor and
+  avoid deprecated dictionary access on newer Home Assistant releases. Large
+  registries no longer repeat the compatibility-layer module search for each
+  entity's construction and capability metadata.
+- Preserve network, point and client device metadata, entity identities and
+  current names, including the original-name fallback when a name is absent.
+- Add regressions using an attribute-only DeviceInfo model and the legacy
+  dictionary interface, alongside the existing real-HA startup and scale tests.
+
 
 - Add **Refresh names and results** beside device-name suggestions, with review,
   accepted and verification counts, the last successful read time, loading,
@@ -14,9 +24,10 @@
 - Add DOM regressions covering external/native decisions, renamed clients,
   accepted names, batches, editing, read failures, race prevention and language.
 
-These frontend changes use the existing management service and require no HA
-restart. Refresh reads HA's cached snapshot; external Google Home changes appear
-after the integration's next normal Google poll.
+The name-review UI uses the existing management service. Refresh reads HA's
+cached snapshot; external Google Home changes appear after the integration's next
+normal Google poll. Update the complete integration and restart Home Assistant
+to activate the backend startup compatibility fix.
 
 ## 0.16.3 — Startup lifecycle fixes and deferred diagnostics (beta)
 
